@@ -65,9 +65,9 @@ function prepVerse(v){
   const ws=v.words.filter(w=>w.char_type_name==='word');
   const de=DE_WBW[v.verse_key],useDe=!!de&&de.length===ws.length;
   return {key:v.verse_key,ch:+v.verse_key.split(':')[0],num:v.verse_number,de:textOf(v.translations?.[0]?.text||''),
-    w:ws.map((w,i)=>({p:w.position,u:w.text_uthmani,ip:w.text_indopak||w.text_uthmani,h:w.text_qpc_hafs||w.text_uthmani,tr:w.transliteration?.text||'',gl:useDe?de[i]:'',en:!useDe,au:w.audio_url}))};
+    w:ws.map((w,i)=>({p:w.position,u:w.text_uthmani,ip:w.text_indopak||w.text_uthmani,h:w.text_qpc_hafs||w.text_uthmani,im:w.text_imlaei||w.text_uthmani,tr:w.transliteration?.text||'',gl:useDe?de[i]:'',en:!useDe,au:w.audio_url}))};
 }
-const WF='words=true&word_fields=text_uthmani,text_indopak,text_qpc_hafs&translations=27';
+const WF='words=true&word_fields=text_uthmani,text_indopak,text_qpc_hafs,text_imlaei&translations=27';
 async function loadChapter(n,onp){
   if(cache.ch.has(n))return cache.ch.get(n);
   let page=1,all=[];
@@ -321,9 +321,9 @@ async function startCheck(key){
     catch(e){r.noRec=true}
   }
   if(SR){
-    const s=new SR();s.lang='ar-SA';s.continuous=!android;s.interimResults=true;s.maxAlternatives=1;
+    const s=new SR();s.lang='ar-SA';s.continuous=!android;s.interimResults=true;s.maxAlternatives=5;
     /* Erkannte Wörter aus früheren Durchgängen bleiben in r.base erhalten */
-    s.onresult=e=>{let fin='',tmp='';for(let i=0;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t+' ';else tmp+=t+' '}
+    s.onresult=e=>{let fin='',tmp='';for(let i=0;i<e.results.length;i++){const R=e.results[i],t=R.isFinal?bestAlt(R,r.v):R[0].transcript;if(R.isFinal)fin+=t+' ';else tmp+=t+' '}
       r.sess=fin.trim();r.heard=[r.base,r.sess,tmp.trim()].filter(Boolean).join(' ');drawCheck()};
     s.onerror=e=>{if(!['no-speech','aborted'].includes(e.error)){r.srErr=e.error==='not-allowed'||e.error==='service-not-allowed'?'Die Spracherkennung ist blockiert. Erlaube das Mikrofon für diese Seite.':e.error==='network'?'Die Spracherkennung braucht Internet.':e.error==='language-not-supported'?'Dein Browser erkennt kein Arabisch.':'Spracherkennung: '+e.error;drawCheck()}};
     s.onend=()=>{r.base=[r.base,r.sess].filter(Boolean).join(' ');r.sess='';if(r.live&&!r.srErr)try{s.start()}catch(_){}};
@@ -341,14 +341,40 @@ async function finishCheck(discard){
   await new Promise(res=>setTimeout(res,600));
   r.res=compare(r.v,r.heard);drawCheck();
 }
+/* Für die Prüfung nur die Buchstaben: ohne Vokalzeichen, ohne Alif und Hamza (die schreibt die Erkennung mal so, mal so) */
+const srN=s=>norm(s).replace(/[^ء-غف-ي]/g,'').replace(/[اء]/g,'');
+const srWord=w=>w.im||w.u;
+/* Vergleicht Buchstabe für Buchstabe über den ganzen Vers. So stört es nicht,
+   wenn die Erkennung Wörter anders trennt oder zusammenschreibt. */
 function compare(v,heard){
-  const exp=v.w.map(w=>skel(w.u)),got=heard.split(/\s+/).map(skel).filter(Boolean);
-  const m=exp.length,n=got.length,dp=Array.from({length:m+1},()=>new Array(n+1).fill(0));
-  const eq=(a,b)=>sim(a,b)>=0.67;
-  for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)dp[i][j]=eq(exp[i-1],got[j-1])?dp[i-1][j-1]+1:Math.max(dp[i-1][j],dp[i][j-1]);
-  const ok=new Set();let i=m,j=n;
-  while(i>0&&j>0){if(eq(exp[i-1],got[j-1])&&dp[i][j]===dp[i-1][j-1]+1){ok.add(i-1);i--;j--}else if(dp[i-1][j]>=dp[i][j-1])i--;else j--}
-  return {ok,total:m,extra:Math.max(0,n-ok.size)};
+  const len=v.w.map(w=>srN(srWord(w)).length),E=[],W=[];
+  v.w.forEach((w,i)=>{for(const ch of srN(srWord(w))){E.push(ch);W.push(i)}});
+  const H=[...srN(heard)],m=E.length,n=H.length,hit=new Array(v.w.length).fill(0),N=n+1;
+  if(m&&n){
+    const D=new Uint16Array((m+1)*N),B=new Uint8Array((m+1)*N);
+    for(let i=1;i<=m;i++){D[i*N]=i;B[i*N]=1}
+    for(let j=1;j<=n;j++){D[j]=j;B[j]=2}
+    for(let i=1;i<=m;i++)for(let j=1;j<=n;j++){
+      const k=i*N+j,dg=D[k-N-1]+(E[i-1]===H[j-1]?0:1),up=D[k-N]+1,lf=D[k-1]+1;
+      /* Bei Gleichstand das Gehörte der früheren Stelle zuordnen (wichtig, wenn ein Wort im Vers zweimal vorkommt) */
+      if(up<=dg&&up<=lf){D[k]=up;B[k]=1}else if(dg<=lf){D[k]=dg;B[k]=0}else{D[k]=lf;B[k]=2}
+    }
+    let i=m,j=n;
+    while(i>0||j>0){const b=i&&j?B[i*N+j]:i?1:2;
+      if(b===0){if(E[i-1]===H[j-1])hit[W[i-1]]++;i--;j--}else if(b===1)i--;else j--}
+  }
+  const ok=new Set();
+  len.forEach((l,i)=>{if(!n)return;if(!l||hit[i]/l>=(l<=2?.5:.65))ok.add(i)});
+  return {ok,total:v.w.length};
+}
+/* Aus den Vorschlägen der Erkennung den nehmen, der am besten zum Vers passt */
+function bestAlt(res,v){
+  if(res.length<2)return res[0].transcript;
+  const bg=s=>{const t=srN(s),o=[];for(let i=0;i<t.length-1;i++)o.push(t.slice(i,i+2));return o};
+  const want=new Set(bg(v.w.map(srWord).join('')));
+  let best=res[0].transcript,top=-1;
+  for(let a=0;a<res.length;a++){const g=bg(res[a].transcript);if(!g.length)continue;const sc=g.filter(x=>want.has(x)).length/Math.sqrt(g.length);if(sc>top){top=sc;best=res[a].transcript}}
+  return best;
 }
 function drawCheck(){
   const r=rec;if(!r)return;
