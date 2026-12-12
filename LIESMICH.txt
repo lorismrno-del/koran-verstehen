@@ -1,0 +1,11 @@
+Koran verstehen
+
+So startest du die App am PC:
+1. Den ZIP-Ordner entpacken (Rechtsklick, "Alle extrahieren").
+2. index.html doppelt anklicken. Sie öffnet sich in Chrome oder Edge.
+
+Die App braucht Internet für den Korantext und die Qaris.
+Notizen und Lernstand bleiben in deinem Browser gespeichert.
+Mit "Sichern" bei den Notizen kannst du sie als Datei aufheben.
+
+Vorlesen und prüfen (Mikrofon) geht nur in Chrome und Edge.
