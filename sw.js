@@ -1,5 +1,5 @@
 /* Offline-Speicher: App-Dateien, Schriften und schon geöffnete Suren */
-const APP = 'koran-app-v5';
+const APP = 'koran-app-v6';
 const DATA = 'koran-daten-v1';
 const SHELL = ['./', './index.html', './data.js', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

@@ -313,8 +313,9 @@ footer{max-width:1320px;margin:auto;padding:0 max(3vw,16px) 40px;color:var(--mut
 .prog{height:10px;background:var(--card);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
 .prog i{display:block;height:100%;background:linear-gradient(90deg,var(--vio),var(--gold));border-radius:10px}
 .path{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin:16px 0 22px}
-.node{position:relative;display:grid;justify-items:center;gap:0;padding:10px 4px 8px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
-.node .q{font-family:'Amiri Quran',serif;font-size:38px;line-height:1.5;color:var(--paper)}
+.node{position:relative;display:grid;justify-items:center;gap:0;padding:4px 4px 8px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+/* Amiri Quran setzt die Buchstaben tief: feste Höhe, damit ج ح ع ي nicht in den Namen ragen */
+.node .q{font-family:'Amiri Quran',serif;font-size:38px;line-height:1;height:1.75em;color:var(--paper)}
 .node small{font-size:13px;color:var(--mut)}
 .node .pct{position:absolute;top:6px;left:8px;font-size:11.5px;color:var(--ok);font-weight:700}
 .node.done{border-color:rgba(111,227,180,.45)}
