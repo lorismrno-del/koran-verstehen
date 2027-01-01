@@ -151,8 +151,8 @@ dialog a{color:var(--pick)}dialog p{margin:6px 0;font-size:16px}
   <h2>Einmal einrichten</h2>
   <p>Die Übersetzung macht Google Gemini. Hol dir einen Schlüssel auf <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> und füg ihn hier ein. Er bleibt nur auf diesem Gerät.</p>
   <label for="key">Gemini Schlüssel</label><input id="key" type="password" autocomplete="off" spellcheck="false">
-  <label for="model">Qualität</label>
-  <select id="model"><option value="gemini-3.8-flash">Genau (empfohlen)</option><option value="gemini-3.5-flash-lite">Schnell und günstiger</option></select>
+  <label for="mode">Betrieb</label>
+  <select id="mode"><option value="free">Gratis (empfohlen)</option><option value="paid">Mit Guthaben bei Google</option></select>
   <p>Der Ton wird zum Übersetzen an Google geschickt. Die fertigen Aufnahmen liegen nur auf diesem Gerät.</p>
   <button id="saveSet">Speichern</button>
 </dialog>
@@ -209,7 +209,7 @@ const context=()=>K.segs.slice(-4).map(s=>s.o+'\n=> '+s.t).join('\n').slice(-180
 
 /* ---------- Ablauf ---------- */
 let K=null,on=false,t0=0,tick,queue=[],busy=false,engine=null,lock=null,saveT=0,fails=0;
-const status=t=>$('state').textContent=t;
+const status=t=>$('state').textContent=t;$('state').dir='auto';
 const segView=(s,times)=>{const d=el('div','s');if(times){const b=el('button','tm',mmss(s.at));b.onclick=()=>{const a=$('snd');if(!a.hidden){a.currentTime=s.at;a.play().catch(()=>{})}};d.append(b)}
   d.append(el('p','',s.t));if(s.o){const o=el('p','o',s.o);o.dir='auto';if(/[\u0600-\u06ff]/.test(s.o))o.classList.add('ar');d.append(o)}return d};
 let stick=true;
@@ -223,28 +223,29 @@ const save=async force=>{if(!K||(!force&&Date.now()-saveT<15000))return;saveT=Da
 async function pump(){
   if(busy)return;busy=true;const k=K;
   while(queue.length&&K===k){
-    const batch=engine.take(queue);status(fails?'Verbindung hakt, ich versuche es weiter …':'übersetzt …');
-    try{const r=await engine.translate(batch.data,k);fails=0;
+    const batch=engine.take(queue);if(!fails)status('übersetzt …');
+    try{const r=await engine.translate(batch.data??batch.text,k);fails=0;
       if(r.t&&r.t.trim()){const s={at:batch.at,o:(r.o||'').trim(),t:r.t.trim()};k.segs.push(s);$('out').append(segView(s));if(stick)bottom()}
       await save();status(on?'hört zu …':'')
     }catch(e){
       if(e.fatal){status(e.message);queue=[];if(on)stop();say(e.message);break}
       if(e.message==='retry'){queue.unshift(batch);continue}
-      if(e.bad&&(batch.bad=(batch.bad||0)+1)>2){const s={at:batch.at,o:'',t:'[… diese Stelle konnte nicht übersetzt werden]'};k.segs.push(s);$('out').append(segView(s));if(stick)bottom();continue}
-      fails++;queue.unshift(batch);status('Verbindung hakt, ich versuche es weiter …');
+      if(e.bad&&(batch.bad=(batch.bad||0)+1)>2){const s={at:batch.at,o:batch.text||'',t:'[… diese Stelle konnte nicht übersetzt werden]'};k.segs.push(s);$('out').append(segView(s));if(stick)bottom();continue}
+      fails++;queue.unshift(batch);status(e.message==='limit'?'Google bremst gerade. Es wird weiter mitgeschrieben und gleich nachgeholt …':'Verbindung hakt, ich versuche es weiter …');
       if(!on&&fails>6)break;
       await wait(Math.min(15000,700*2**Math.min(fails,5)))}
   }
   busy=false;
 }
 const push=(data,at)=>{queue.push({data,at});pump()};
+const pushText=(text,at)=>{queue.push({text,at});pump()};
 
 async function start(){
   say('');const go=$('go');
   if(!inClaude&&!ls.get('key','')){$('set').showModal();return}
   if(busy){say('Die letzte Khutba wird noch fertig übersetzt. Einen Moment.');return}
   go.disabled=true;
-  const from=val('from'),to=val('to');engine=inClaude?speechEngine(from):audioEngine();
+  const from=val('from'),to=val('to');engine=inClaude?speechEngine(from):audioEngine(from);
   const id='k'+Date.now();K={id,name:'',from,to,date:Date.now(),dur:0,segs:[]};
   queue=[];fails=0;
   try{await engine.start(id)}catch(e){K=null;engine.stop?.();go.disabled=false;say(e.message);return}
@@ -263,7 +264,7 @@ async function stop(){
   for(let i=0;i<50&&(busy||queue.length);i++)await wait(300);
   await save(true);$('stop').disabled=false;$('live').hidden=true;await list();
   if(busy||queue.length){say('„'+k.name+'“ ist gespeichert. Der Rest wird noch übersetzt, lass die Seite offen.');
-    (async()=>{while(busy)await wait(500);await save(true);await list();say(queue.length?'Ein Teil von „'+k.name+'“ konnte nicht übersetzt werden, weil das Internet fehlte.':'');queue=[]})()}
+    (async()=>{while(busy)await wait(500);await save(true);await list();const offen=queue.filter(q=>q.text).map(q=>({at:q.at,o:q.text,t:'[… noch nicht übersetzt]'}));if(offen.length){k.segs.push(...offen);await save(true)}say(queue.length?'Ein Teil von „'+k.name+'“ konnte nicht übersetzt werden, weil das Internet fehlte oder das Tageslimit erreicht ist.':'');queue=[]})()}
   else if(!k.segs.length)say('Ich habe keine Sprache erkannt. Leg das Handy näher an den Lautsprecher.');
 }
 const wake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
@@ -272,22 +273,53 @@ addEventListener('online',()=>{if(queue.length)pump()});
 $('go').onclick=start;$('stop').onclick=stop;
 
 /* ---------- Motor A: Ton direkt zu Gemini (eigene Webseite) ---------- */
-function audioEngine(){
+const FREE_TEXT=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemma-4-31b-it','gemma-4-26b-a4b-it'],FREE_AUDIO=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash','gemini-3.6-flash'],PAID=['gemini-3.8-flash','gemini-3.5-flash-lite'];
+const rest={},noThink={}; /* Modell gesperrt bis; Modell ohne Denkstufe */
+const VOC={ar:['الله','سبحانه وتعالى','عز وجل','صلى الله عليه وسلم','رسول الله','رضي الله عنه','التقوى','التوحيد','السنة','السيرة','الحديث','الصحابة','التابعين','الصلاة','الزكاة','الصيام','الحج','العمرة','الدعاء','الذكر','الاستغفار','التوبة','الإيمان','الإحسان','الآخرة','الجنة','جهنم','القدر','الرزق','الصبر','الشكر','الفتنة','الأمة','البدعة','الشرك','الحلال','الحرام','الجمعة','رمضان','القرآن الكريم','البخاري','مسلم','الترمذي','أبو داود','ابن ماجه','النسائي','أبو بكر الصديق','عمر بن الخطاب','عثمان بن عفان','علي بن أبي طالب','عائشة','خديجة','أبو هريرة','ابن عباس'],
+ bs:['Allah','dželle šanuhu','subhanehu ve teala','sallallahu alejhi ve sellem','Allahov Poslanik','Resulullah','alejhisselam','radijallahu anhu','takvaluk','bogobojaznost','tevhid','sunnet','sira','hadis','ajet','sura','ashabi','namaz','zekat','post','hadž','dova','zikr','istigfar','tevba','iman','ihsan','ahiret','Džennet','Džehennem','kader','nafaka','sabur','šukr','fitna','ummet','bidat','širk','halal','haram','džuma','hutba','hatib','ramazan','Kur\'an','Buharija','Muslim','Tirmizija','Ebu Bekr','Omer','Osman','Alija','Aiša','Ebu Hurejra','Ibn Abbas']};
+
+/* Mitschrift live über eine stehende Verbindung. Google erlaubt 10 Minuten pro Verbindung, darum wird in einer Pause gewechselt. */
+function liveText(from,onFinal,onGuess,onDead){
+  let ws=null,ready=false,hold=[],since=[],born=0,fail=0,dead=false,end=false,retry=0;
+  const b64=p=>{const u=new Uint8Array(p.buffer,p.byteOffset,p.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+  const tx=p=>{ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p),mimeType:'audio/pcm;rate=16000'}}}));since.push(p);if(since.length>400)since.shift()};
+  const open=()=>{if(dead||end&&!hold.length)return;const w=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(ls.get('key','')));ws=w;ready=false;let up=false;
+    const to=setTimeout(()=>{if(!up)w.close()},12000);
+    w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/gemini-transcribe-live-1',generationConfig:{responseModalities:['TEXT']},inputAudioTranscription:{languageCodes:from==='bs'?['bs-BA','ar-EG']:['ar-EG'],customVocabulary:VOC[from]}}}));
+    w.onmessage=async e=>{let m;try{m=JSON.parse(typeof e.data==='string'?e.data:await e.data.text())}catch{return}
+      if(m.setupComplete){up=true;clearTimeout(to);fail=0;born=Date.now();if(ws===w){ready=true;const h=hold;hold=[];h.forEach(tx);if(end)finish()}}
+      if(m.goAway&&ws===w)swap();
+      const c=m.serverContent;if(!c)return;
+      if(c.interimInputTranscription?.text&&ws===w)onGuess(c.interimInputTranscription.text);
+      if(c.inputTranscription?.text){if(ws===w)since=[];onFinal(c.inputTranscription.text)}};
+    w.onclose=()=>{clearTimeout(to);if(ws!==w)return;ws=null;ready=false;hold=since.concat(hold);since=[];
+      if(!up&&navigator.onLine!==false&&++fail>=3){dead=true;const h=hold;hold=[];onDead(h);return}
+      if(!dead&&!end)retry=setTimeout(open,up?200:1000*fail+500)}};
+  const finish=()=>{if(ws&&ready)ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}))};
+  const swap=()=>{const o=ws;finish();ws=null;ready=false;since=[];open();setTimeout(()=>o&&o.close(),8000)};
+  open();
+  return{send(p){if(dead)return;ready?tx(p):hold.push(p)},
+    pause(){finish();if(ready&&Date.now()-born>8*60000)swap()},
+    async close(){end=true;finish();for(let i=0;i<12&&(since.length||hold.length)&&!dead;i++)await wait(300);dead=true;clearTimeout(retry);try{ws?.close()}catch{}}};
+}
+
+function audioEngine(from){
+  const free=ls.get('mode','free')==='free';let live=null,txt='',tAt=0,segAt=0,flushT;
+  const flushTxt=()=>{const t=txt.trim();txt='';if(t)pushText(t,tAt)};
   const R=16000;let ctx,stream,rec,node,buf=[],len=0,quiet=0,loud=0,floor=.004,n=0,at0=0,pos=0,up=0;
   const join=a=>{const o=new Int16Array(a.reduce((x,y)=>x+y.length,0));let p=0;for(const c of a){o.set(c,p);p+=c.length}return o};
-  const cut=()=>{if(loud>.5)push(join(buf),at0);buf=[];len=loud=quiet=0;at0=pos};
+  const cut=()=>{if(live){live.pause();segAt=at0}else if(loud>.5)push(join(buf),at0);buf=[];len=loud=quiet=0;at0=pos};
   const feedPcm=f=>{ /* auf 16 kHz mitteln, Pausen suchen */
     const q=ctx.sampleRate/R,m=Math.floor(f.length/q),o=new Int16Array(m);let e=0;
     for(let i=0;i<m;i++){const a=Math.floor(i*q),b=Math.max(a+1,Math.floor((i+1)*q));let s=0;for(let j=a;j<b;j++)s+=f[j];s/=b-a;e+=s*s;o[i]=Math.max(-1,Math.min(1,s))*32767}
     const rms=Math.sqrt(e/m),d=m/R;floor=rms<floor?rms*.3+floor*.7:Math.min(.02,floor*(1+.02*d));
     const talk=rms>Math.max(.0025,floor*2.2);
-    buf.push(o);len+=d;pos+=d;if(talk){loud+=d;quiet=0}else quiet+=d;
+    if(live)live.send(o);else buf.push(o);len+=d;pos+=d;if(talk){loud+=d;quiet=0}else quiet+=d;
     if(Date.now()-up>120){up=Date.now();$('lvl').firstElementChild.style.width=Math.min(100,Math.sqrt(rms)*180)+'%'}
-    if((len>4&&quiet>.35)||len>9)cut()};
+    if((len>(live?5:free?7:4)&&quiet>.35)||len>(live?10:free?12:9))cut()};
   const wav=p=>{const b=new ArrayBuffer(44+p.length*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
     w(0,'RIFF');v.setUint32(4,36+p.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,R,true);v.setUint32(28,R*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,p.length*2,true);new Int16Array(b,44).set(p);
     const u=new Uint8Array(b);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
-  let cool=0,think=true;
   return{
     async start(id){
       if(!navigator.mediaDevices?.getUserMedia)throw Error('Das Mikrofon geht nur über eine https Adresse.');
@@ -298,32 +330,42 @@ function audioEngine(){
       const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));await ctx.audioWorklet.addModule(url);URL.revokeObjectURL(url);
       node=new AudioWorkletNode(ctx,'p');node.port.onmessage=e=>feedPcm(e.data);const g=ctx.createGain();g.gain.value=0;ctx.createMediaStreamSource(stream).connect(node).connect(g).connect(ctx.destination);
       stream.getAudioTracks()[0].onended=()=>{if(on)status('Das Mikrofon wurde unterbrochen. Stopp und starte neu.')};
+      if(free&&VOC[from]){flushT=setInterval(()=>{if(txt&&(pos-tAt>7||txt.trim().split(/\s+/).length>24))flushTxt()},500);
+        live=liveText(from,t=>{if(!txt)tAt=segAt;txt+=' '+t},t=>{if(on&&!fails)status(t.slice(-90))},h=>{live=null;buf=h;len=h.reduce((a,c)=>a+c.length,0)/R;loud=len;at0=Math.max(0,pos-len)})}
       navigator.storage?.persist?.().catch(()=>{});
       if(window.MediaRecorder){try{const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t));
         rec=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:32000});K.mime=rec.mimeType||type;
         rec.ondataavailable=async e=>{if(e.data.size){const i=n++;try{await local.addAudio(id,i,await e.data.arrayBuffer())}catch{}}};rec.start(10000)}catch{rec=null}}
     },
     resume(){ctx?.resume?.().catch(()=>{})},
-    async stop(){node&&(node.port.onmessage=null);if(ctx&&len>.6)cut();
+    async stop(){node&&(node.port.onmessage=null);if(live){await live.close();clearInterval(flushT);flushTxt()}else if(ctx&&len>.6)cut();clearInterval(flushT);
       if(rec&&rec.state!=='inactive')await new Promise(r=>{rec.onstop=r;rec.stop();setTimeout(r,2000)});
       stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{})},
-    take(q){if(q[0].bad)return q.shift();const at=q[0].at,a=[];let l=0;while(q.length&&l<60*R){const b=q.shift();a.push(b.data);l+=b.data.length}return{at,data:join(a)}},
-    async translate(pcm,k){
-      const want=ls.get('model','gemini-3.8-flash'),lite='gemini-3.5-flash-lite',model=Date.now()<cool?lite:want;
-      const cfg={responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{original:{type:'STRING'},uebersetzung:{type:'STRING'}},required:['original','uebersetzung']}};
-      if(think)cfg.thinkingConfig={thinkingLevel:'low'};
-      const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);let r;
-      try{r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':ls.get('key','')},
-        body:JSON.stringify({systemInstruction:{parts:[{text:rules(k.from,k.to)+'\nGib JSON zurück: "original" ist die wörtliche Mitschrift des neuen Tons in der Originalsprache (Arabisch in arabischer Schrift), "uebersetzung" die Übersetzung davon. Ist keine Sprache zu hören, gib beide leer zurück.'}]},
-          contents:[{role:'user',parts:[{text:'Bisheriger Text:\n'+context()+'\n\nNeuer Ton:'},{inlineData:{mimeType:'audio/wav',data:wav(pcm)}}]}],generationConfig:cfg})});
+    take(q){if(q[0].bad)return q.shift();const at=q[0].at,a=[];
+      if(q[0].text!=null){while(q.length&&q[0].text!=null&&a.join(' ').length<1500)a.push(q.shift().text);return{at,text:a.join(' ')}}
+      let l=0;while(q.length&&q[0].data&&l<60*R){const b=q.shift();a.push(b.data);l+=b.data.length}return{at,data:join(a)}},
+    async translate(x,k){
+      const isText=typeof x==='string',chain=free?(isText?FREE_TEXT:FREE_AUDIO):PAID,now=Date.now();
+      const model=chain.find(m=>!(rest[m]>now));
+      if(!model)throw Error('limit');
+      const cfg=isText?{}:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:{original:{type:'STRING'},uebersetzung:{type:'STRING'}},required:['original','uebersetzung']}};
+      if(!noThink[model])cfg.thinkingConfig={thinkingLevel:free?'minimal':'low'};
+      const sys=rules(k.from,k.to)+(isText?'\n6. Der Text kommt aus einer automatischen Mitschrift. Korrigiere Hörfehler still aus dem Zusammenhang.\nAntworte nur mit der Übersetzung des neuen Teils, ohne Einleitung und ohne Markdown.':'\nGib JSON zurück: "original" ist die wörtliche Mitschrift des neuen Tons in der Originalsprache (Arabisch in arabischer Schrift), "uebersetzung" die Übersetzung davon. Ist keine Sprache zu hören, gib beide leer zurück.');
+      const head='Bisheriger Text:\n'+context()+'\n\n',parts=isText?[{text:head+'Neuer Teil:\n'+x}]:[{text:head+'Neuer Ton:'},{inlineData:{mimeType:'audio/wav',data:wav(x)}}];
+      const ac=new AbortController(),to=setTimeout(()=>ac.abort(),30000);
+      const park=ms=>{rest[model]=Date.now()+ms;throw Error(chain.some(m=>!(rest[m]>Date.now()))?'retry':'limit')};
+      try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':ls.get('key','')},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:[{role:'user',parts}],generationConfig:cfg})});
         if(!r.ok){const t=await r.text();
-          if(r.status===400&&/thinking/i.test(t)&&think){think=false;throw Error('retry')}
-          if([401,403].includes(r.status)||/API key/i.test(t))throw Object.assign(Error('Der Gemini Schlüssel stimmt nicht. Prüf ihn in den Einstellungen.'),{fatal:1});
-          if([404,429,503].includes(r.status)&&model!==lite){cool=Date.now()+60000;throw Error('retry')}
+          if([400,401,403].includes(r.status)&&/API.?key/i.test(t))throw Object.assign(Error('Der Gemini Schlüssel stimmt nicht. Prüf ihn in den Einstellungen.'),{fatal:1});
+          if(r.status===400&&/thinking/i.test(t)&&!noThink[model]){noThink[model]=1;throw Error('retry')}
+          if(r.status===429)park(/PerDay/i.test(t)?3600000:30000);
+          if([403,404].includes(r.status))park(3600000);
+          if(r.status>=500)park(15000);
           throw Object.assign(Error('http '+r.status),{bad:r.status===400})}
-        const j=await r.json(),txt=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
-        if(!txt)return{o:'',t:''};
-        let v;try{v=JSON.parse(txt)}catch{throw Object.assign(Error('json'),{bad:1})}return{o:v.original,t:v.uebersetzung}
+        const j=await r.json(),out=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
+        if(isText){if(!out)throw Object.assign(Error('leer'),{bad:1});return{o:x,t:out}}
+        if(!out)return{o:'',t:''};
+        let v;try{v=JSON.parse(out)}catch{throw Object.assign(Error('json'),{bad:1})}return{o:v.original,t:v.uebersetzung}
       }finally{clearTimeout(to)}
     }};
 }
@@ -398,9 +440,10 @@ $('del').onclick=async()=>{const d=$('del');if(!d.classList.contains('sure')){d.
 
 /* ---------- Einstellungen (nur eigene Webseite) ---------- */
 $('openSet').hidden=inClaude;
-$('openSet').onclick=()=>$('set').showModal();$('key').value=ls.get('key','');$('model').value=ls.get('model','gemini-3.8-flash');
+$('openSet').onclick=()=>$('set').showModal();$('key').value=ls.get('key','');$('mode').value=ls.get('mode','free');
 $('set').onclick=e=>{if(e.target===$('set'))$('set').close()};
-$('saveSet').onclick=()=>{ls.set('key',$('key').value.trim());ls.set('model',$('model').value);$('set').close();say($('key').value.trim()?'Fertig eingerichtet. Drück Start.':'')};
+$('saveSet').onclick=async()=>{const key=$('key').value.trim();ls.set('key',key);ls.set('mode',$('mode').value);$('set').close();if(!key)return say('');say('Ich prüfe den Schlüssel …');
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1',{headers:{'x-goog-api-key':key}});say(r.ok?'Der Schlüssel funktioniert. Drück Start.':'Google nimmt diesen Schlüssel nicht an. Kopier ihn nochmal ganz genau.')}catch{say('Gespeichert. Prüfen konnte ich ihn nicht, weil gerade das Internet fehlt.')}};
 list();ready.then(list);
 
 }
