@@ -70,7 +70,8 @@ legend{padding:0;margin:0 auto 6px;font-size:15px;color:#d5e0ff}
 <style>
 .saved{padding-block:26px 48px}
 .saved h2{font-size:24px;margin-bottom:8px}
-.row{display:block;width:100%;text-align:left;border-bottom:1px solid var(--line);border-radius:0;padding:14px 0}
+.item{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.row{flex:1;text-align:left;border-radius:0;padding:14px 0}
 .row b{display:block;font-size:19px}
 .row small{font-size:15px;color:var(--soft)}
 .note{color:var(--soft);margin:0 0 6px}
@@ -84,7 +85,7 @@ legend{padding:0;margin:0 auto 6px;font-size:15px;color:#d5e0ff}
 
 <section id="live" hidden>
 <style>
-#live{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5}
+#live .foot{position:relative}#live{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:5}
 .bar{background:var(--arch);color:#fff;padding:8px 0}
 .bar .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .dot{width:14px;height:14px;border-radius:50%;background:#ff6a50;animation:p 1.6s infinite}
@@ -105,13 +106,14 @@ body:not(.orig) .s .o{display:none}
 .foot{border-top:1px solid var(--line);padding:10px 0 calc(12px + env(safe-area-inset-bottom,0px))}
 .foot .wrap{display:flex;gap:10px}
 #stop{flex:1;background:var(--red);color:#fff;font-weight:700;font-size:20px;min-height:56px;border-radius:14px}
-#down{min-height:56px}
+#down,#copyL{min-height:56px}
+#down{position:absolute;right:16px;bottom:84px;background:var(--bg);min-height:44px}
 </style>
   <div class="bar"><div class="wrap"><span class="dot"></span><span id="time">0:00</span><span id="pair"></span>
     <span class="tools"><button data-fs="-2" aria-label="Schrift kleiner">A−</button><button data-fs="2" aria-label="Schrift grösser">A+</button><button class="tgl" aria-pressed="false">Original</button></span>
     <span id="lvl"><i></i></span></div></div>
   <div id="feed"><div class="wrap"><div id="out" aria-live="polite"></div><p id="state"></p></div></div>
-  <div class="foot"><div class="wrap"><button id="stop">Stoppen und speichern</button><button id="down" class="btn" hidden>Nach unten</button></div></div>
+  <div class="foot"><div class="wrap"><button id="stop">Stoppen und speichern</button><button id="copyL" class="btn">Kopieren</button><button id="down" class="btn" hidden>Nach unten</button></div></div>
 </section>
 
 <section id="one" hidden>
@@ -125,6 +127,7 @@ body:not(.orig) .s .o{display:none}
 #snd{width:100%;margin-bottom:10px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
 .tm{min-height:32px;padding:0;color:var(--pick);font-size:15px}
+#copy{background:var(--arch);color:#fff;font-weight:700;flex:1 0 100%;min-height:54px;font-size:18px;border-radius:14px}
 #del.sure{background:var(--red);color:#fff;border-color:var(--red)}
 </style>
   <div class="bar"><div class="wrap"><button id="back">Zurück</button><span class="tools"><button data-fs="-2" aria-label="Schrift kleiner">A−</button><button data-fs="2" aria-label="Schrift grösser">A+</button><button class="tgl" aria-pressed="false">Original</button></span></div></div>
@@ -133,7 +136,7 @@ body:not(.orig) .s .o{display:none}
     <input id="name" maxlength="80" autocomplete="off">
     <p id="meta"></p>
     <audio id="snd" controls hidden></audio>
-    <div class="acts"><button class="btn" id="copy">Text kopieren</button><button class="btn" id="del">Löschen</button></div>
+    <div class="acts"><button id="copy">Übersetzung kopieren</button><button class="btn" id="copyO">Mit Original kopieren</button><button class="btn" id="del">Löschen</button></div>
     <div id="text"></div>
   </div>
 </section>
@@ -262,7 +265,7 @@ async function stop(){
   await Promise.resolve(engine.stop()).catch(()=>{});lock?.release?.().catch(()=>{});lock=null;
   const k=K;await save(true);
   for(let i=0;i<50&&(busy||queue.length);i++)await wait(300);
-  await save(true);$('stop').disabled=false;$('live').hidden=true;await list();
+  await save(true);$('stop').disabled=false;$('live').hidden=true;await list();if(k.segs.length)open1(k);
   if(busy||queue.length){say('„'+k.name+'“ ist gespeichert. Der Rest wird noch übersetzt, lass die Seite offen.');
     (async()=>{while(busy)await wait(500);await save(true);await list();const offen=queue.filter(q=>q.text).map(q=>({at:q.at,o:q.text,t:'[… noch nicht übersetzt]'}));if(offen.length){k.segs.push(...offen);await save(true)}say(queue.length?'Ein Teil von „'+k.name+'“ konnte nicht übersetzt werden, weil das Internet fehlte oder das Tageslimit erreicht ist.':'');queue=[]})()}
   else if(!k.segs.length)say('Ich habe keine Sprache erkannt. Leg das Handy näher an den Lautsprecher.');
@@ -431,10 +434,10 @@ async function list(){
   let a;try{a=(await store.all()).sort((x,y)=>y.date-x.date)}catch{a=[]}
   if(on&&K)a=a.filter(k=>k.id!==K.id);
   $('empty').hidden=!!a.length;
-  $('list').replaceChildren(...(a.length?a:[demo]).map(k=>{const b=el('button','row');b.append(el('b','',k.name||'Khutba'),el('small','',meta(k)));b.onclick=()=>open1(k);return b}));
+  $('list').replaceChildren(...(a.length?a:[demo]).map(k=>{const b=el('button','row');b.append(el('b','',k.name||'Khutba'),el('small','',meta(k)));b.onclick=()=>open1(k);const d=el('div','item'),c=el('button','btn','Kopieren');c.onclick=()=>copyTo(c,K&&K.id===k.id?K:k);d.append(b,c);return d}));
 }
 async function open1(k){
-  if(K&&K.id===k.id)k=K;cur=k;$('name').value=k.name;$('name').disabled=$('del').hidden=k===demo;$('meta').textContent=meta(k);$('del').className='btn';$('del').textContent='Löschen';$('copy').textContent='Text kopieren';
+  if(K&&K.id===k.id)k=K;cur=k;$('name').value=k.name;$('name').disabled=$('del').hidden=k===demo;$('meta').textContent=meta(k);$('del').className='btn';$('del').textContent='Löschen';
   $('text').replaceChildren(...(k.segs.length?k.segs.map(s=>segView(s,1)):[el('p','note','Hier wurde keine Sprache erkannt.')]));
   const a=$('snd');a.hidden=true;a.removeAttribute('src');URL.revokeObjectURL(url);$('one').hidden=false;$('one').scrollTop=0;
   if(k.mime){const p=await local.audio(k.id).catch(()=>[]);if(p.length&&cur===k){url=URL.createObjectURL(new Blob(p,{type:k.mime}));a.src=url;a.hidden=false}}
@@ -443,8 +446,13 @@ const rename=async()=>{const v=$('name').value.trim();if(!cur||cur===demo)return
   try{await store.put(JSON.parse(JSON.stringify(cur)))}catch{$('meta').textContent='Der Name konnte nicht gespeichert werden.'}list()};
 $('name').onchange=rename;$('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('back').onclick=async()=>{await rename();$('snd').pause();$('one').hidden=true;cur=null};
-$('copy').onclick=async()=>{const o=document.body.classList.contains('orig'),t=cur.name+'\n'+meta(cur)+'\n\n'+cur.segs.map(s=>s.t+(o&&s.o?'\n'+s.o:'')).join('\n\n');
-  try{await navigator.clipboard.writeText(t);$('copy').textContent='Kopiert'}catch{$('copy').textContent='Kopieren ging nicht'}setTimeout(()=>$('copy').textContent='Text kopieren',1800)};
+const textOf=(k,o)=>k.name+'\n'+meta(k)+'\n\n'+k.segs.map(s=>(o&&s.o?s.o+'\n':'')+s.t).join('\n\n');
+const copyTo=async(btn,k,o)=>{const old=btn.dataset.t||=btn.textContent;let ok=false;
+  if(!k||!k.segs.length){btn.textContent='Noch kein Text'}else{const t=textOf(k,o);
+    try{await navigator.clipboard.writeText(t);ok=true}catch{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;opacity:0';(btn.closest('section,main')||document.body).append(a);a.select();a.setSelectionRange(0,t.length);try{ok=document.execCommand('copy')}catch{}a.remove()}
+    btn.textContent=ok?'Kopiert':'Ging nicht'}
+  setTimeout(()=>btn.textContent=old,1800)};
+$('copy').onclick=e=>copyTo(e.currentTarget,cur);$('copyO').onclick=e=>copyTo(e.currentTarget,cur,true);$('copyL').onclick=e=>copyTo(e.currentTarget,K&&{...K,dur:(Date.now()-t0)/1000});
 $('del').onclick=async()=>{const d=$('del');if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Wirklich löschen?';setTimeout(()=>{d.className='btn';d.textContent='Löschen'},4000);return}
   try{await store.del(cur.id);$('snd').pause();$('one').hidden=true;list()}catch{$('meta').textContent='Löschen ging gerade nicht.'}};
 
