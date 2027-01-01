@@ -282,25 +282,27 @@ const VOC={ar:`الله|سبحانه وتعالى|عز وجل|جل جلاله|ت
 
 /* Mitschrift live über eine stehende Verbindung. Google erlaubt 10 Minuten pro Verbindung, darum wird in einer Pause gewechselt. */
 function liveText(from,onFinal,onGuess,onDead){
-  let ws=null,ready=false,hold=[],since=[],born=0,fail=0,dead=false,end=false,retry=0;
+  let ws=null,ready=false,hold=[],since=[],born=0,fail=0,dead=false,end=false,retry=0,manual=false,act=false,deaf=0;
   const b64=p=>{const u=new Uint8Array(p.buffer,p.byteOffset,p.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
-  const tx=p=>{ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p),mimeType:'audio/pcm;rate=16000'}}}));since.push(p);if(since.length>400)since.shift()};
-  const open=()=>{if(dead||end&&!hold.length)return;const w=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(ls.get('key','')));ws=w;ready=false;let up=false;
+  const tx=p=>{if(manual&&!act){act=true;ws.send(JSON.stringify({realtimeInput:{activityStart:{}}}))}ws.send(JSON.stringify({realtimeInput:{audio:{data:b64(p),mimeType:'audio/pcm;rate=16000'}}}));since.push(p);if(since.length>400)since.shift()};
+  const open=()=>{if(dead||end&&!hold.length)return;const w=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(ls.get('key','')));ws=w;ready=false;act=false;let up=false;
     const to=setTimeout(()=>{if(!up)w.close()},12000);
-    w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/gemini-transcribe-live-1',generationConfig:{responseModalities:['TEXT']},inputAudioTranscription:{languageCodes:from==='bs'?['bs-BA','ar-EG']:['ar-EG'],customVocabulary:VOC[from].slice(0,fail?100:1000)}}}));
+    w.onopen=()=>w.send(JSON.stringify({setup:{model:'models/gemini-transcribe-live-1',generationConfig:{responseModalities:['TEXT']},...(manual?{realtimeInputConfig:{automaticActivityDetection:{disabled:true}}}:fail?{}:{realtimeInputConfig:{automaticActivityDetection:{startOfSpeechSensitivity:'START_SENSITIVITY_HIGH',prefixPaddingMs:300}}}),inputAudioTranscription:{languageCodes:from==='bs'?['bs-BA','ar-EG']:['ar-EG'],customVocabulary:VOC[from].slice(0,fail?100:1000)}}}));
     w.onmessage=async e=>{let m;try{m=JSON.parse(typeof e.data==='string'?e.data:await e.data.text())}catch{return}
       if(m.setupComplete){up=true;clearTimeout(to);fail=0;born=Date.now();if(ws===w){ready=true;const h=hold;hold=[];h.forEach(tx);if(end)finish()}}
       if(m.goAway&&ws===w)swap();
-      const c=m.serverContent;if(!c)return;
+      const c=m.serverContent;if(!c)return;if(c.interimInputTranscription?.text||c.inputTranscription?.text)deaf=0;
       if(c.interimInputTranscription?.text&&ws===w)onGuess(c.interimInputTranscription.text);
       if(c.inputTranscription?.text){if(ws===w)since=[];onFinal(c.inputTranscription.text)}};
     w.onclose=()=>{clearTimeout(to);if(ws!==w)return;ws=null;ready=false;hold=since.concat(hold);since=[];
       if(!up&&navigator.onLine!==false&&++fail>=3){dead=true;const h=hold;hold=[];onDead(h);return}
       if(!dead&&!end)retry=setTimeout(open,up?200:1000*fail+500)}};
-  const finish=()=>{if(ws&&ready)ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}))};
-  const swap=()=>{const o=ws;finish();ws=null;ready=false;since=[];open();setTimeout(()=>o&&o.close(),8000)};
+  const finish=()=>{if(!ws||!ready)return;if(manual){if(act){act=false;ws.send(JSON.stringify({realtimeInput:{activityEnd:{}}}))}}else ws.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}))};
+  const swap=(keep)=>{const o=ws;finish();ws=null;ready=false;if(keep)hold=since.concat(hold);since=[];open();setTimeout(()=>o&&o.close(),8000)};
   open();
   return{send(p){if(dead)return;ready?tx(p):hold.push(p)},
+    /* Es wird gesprochen, aber Google schweigt: Erkennung von Hand steuern und den Ton nochmal schicken */
+    talk(d){if(!ready||manual)return;deaf+=d;if(deaf>8){deaf=0;const o=ws;finish();manual=true;o.onmessage=null;swap(true)}},
     pause(){finish();if(ready&&Date.now()-born>8*60000)swap()},
     async close(){end=true;finish();for(let i=0;i<12&&(since.length||hold.length)&&!dead;i++)await wait(300);dead=true;clearTimeout(retry);try{ws?.close()}catch{}}};
 }
@@ -308,16 +310,21 @@ function liveText(from,onFinal,onGuess,onDead){
 function audioEngine(from){
   const free=ls.get('mode','free')==='free';let live=null,txt='',tAt=0,segAt=0,flushT;
   const flushTxt=()=>{const t=txt.trim();txt='';if(t)pushText(t,tAt)};
-  const R=16000;let ctx,stream,rec,node,buf=[],len=0,quiet=0,loud=0,floor=.004,n=0,at0=0,pos=0,up=0;
+  const R=16000;let ctx,stream,rec,node,buf=[],len=0,quiet=0,loud=0,floor=.001,n=0,at0=0,pos=0,up=0,hx=0,hy=0,lev=.012,gain=8,raw=0,heard=Date.now(),boost=null;
   const join=a=>{const o=new Int16Array(a.reduce((x,y)=>x+y.length,0));let p=0;for(const c of a){o.set(c,p);p+=c.length}return o};
-  const cut=()=>{if(live){live.pause();segAt=at0}else if(loud>.5)push(join(buf),at0);buf=[];len=loud=quiet=0;at0=pos};
-  const feedPcm=f=>{ /* auf 16 kHz mitteln, Pausen suchen */
-    const q=ctx.sampleRate/R,m=Math.floor(f.length/q),o=new Int16Array(m);let e=0;
-    for(let i=0;i<m;i++){const a=Math.floor(i*q),b=Math.max(a+1,Math.floor((i+1)*q));let s=0;for(let j=a;j<b;j++)s+=f[j];s/=b-a;e+=s*s;o[i]=Math.max(-1,Math.min(1,s))*32767}
-    const rms=Math.sqrt(e/m),d=m/R;floor=rms<floor?rms*.3+floor*.7:Math.min(.02,floor*(1+.02*d));
-    const talk=rms>Math.max(.0025,floor*2.2);
-    if(live)live.send(o);else buf.push(o);len+=d;pos+=d;if(talk){loud+=d;quiet=0}else quiet+=d;
-    if(Date.now()-up>120){up=Date.now();$('lvl').firstElementChild.style.width=Math.min(100,Math.sqrt(rms)*180)+'%'}
+  const cut=()=>{if(live){live.pause();segAt=at0}else if(loud>.25)push(join(buf),at0);buf=[];len=loud=quiet=0;at0=pos};
+  const hint=()=>{if(on&&!fails&&raw<.0005&&Date.now()-heard>12000)status('Ich höre fast nichts. Leg das Handy näher zum Lautsprecher und deck das Mikrofon unten nicht ab.')};
+  const feedPcm=f=>{ /* auf 16 kHz mitteln, Brummen weg, leisen Ton bis 60fach verstärken, Pausen suchen */
+    const q=ctx.sampleRate/R,m=Math.floor(f.length/q),x=new Float32Array(m),o=new Int16Array(m);let e=0;
+    for(let i=0;i<m;i++){const a=Math.floor(i*q),b=Math.max(a+1,Math.floor((i+1)*q));let s=0;for(let j=a;j<b;j++)s+=f[j];s/=b-a;hy=.97*(hy+s-hx);hx=s;x[i]=hy;e+=hy*hy}
+    const rms=Math.sqrt(e/m),d=m/R;raw=rms;lev=Math.max(rms,lev*Math.exp(-d/6));
+    const want=Math.min(60,Math.max(1,.12/Math.max(lev,1e-5))),g0=gain;gain+=(want-gain)*(want<gain?.5:.2);
+    for(let i=0;i<m;i++)o[i]=Math.tanh(x[i]*(g0+(gain-g0)*i/m))*32767;
+    if(boost)boost.gain.setTargetAtTime(gain,ctx.currentTime,.1);
+    floor=rms<floor?rms*.3+floor*.7:Math.min(.02,floor*(1+.03*d));
+    const talk=rms>Math.max(.00015,floor*1.7);
+    if(live)live.send(o);else buf.push(o);len+=d;pos+=d;if(talk){loud+=d;quiet=0;heard=Date.now();live?.talk(d)}else quiet+=d;
+    if(Date.now()-up>120){up=Date.now();$('lvl').firstElementChild.style.width=Math.min(100,rms*gain*420)+'%';hint()}
     if((len>(live?5:free?7:4)&&quiet>.35)||len>(live?10:free?12:9))cut()};
   const wav=p=>{const b=new ArrayBuffer(44+p.length*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
     w(0,'RIFF');v.setUint32(4,36+p.length*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,R,true);v.setUint32(28,R*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,p.length*2,true);new Int16Array(b,44).set(p);
@@ -330,13 +337,14 @@ function audioEngine(from){
       catch(e){throw Error(e.name==='NotFoundError'?'Ich finde kein Mikrofon.':'Bitte erlaube das Mikrofon in den Browser Einstellungen und drück nochmal Start.')}
       const src='registerProcessor("p",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(4800);this.n=0}process(i){const c=i[0][0];if(c)for(let k=0;k<c.length;k++){this.b[this.n++]=c[k];if(this.n===4800){this.port.postMessage(this.b.slice());this.n=0}}return true}})';
       const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));await ctx.audioWorklet.addModule(url);URL.revokeObjectURL(url);
-      node=new AudioWorkletNode(ctx,'p');node.port.onmessage=e=>feedPcm(e.data);const g=ctx.createGain();g.gain.value=0;ctx.createMediaStreamSource(stream).connect(node).connect(g).connect(ctx.destination);
+      node=new AudioWorkletNode(ctx,'p');node.port.onmessage=e=>feedPcm(e.data);const g=ctx.createGain();g.gain.value=0;const mic=ctx.createMediaStreamSource(stream);mic.connect(node).connect(g).connect(ctx.destination);let out=stream;
+      try{boost=ctx.createGain();boost.gain.value=gain;const lim=ctx.createDynamicsCompressor();lim.threshold.value=-14;lim.ratio.value=14;lim.attack.value=.004;lim.release.value=.2;const dst=ctx.createMediaStreamDestination();mic.connect(boost).connect(lim).connect(dst);out=dst.stream}catch{boost=null;out=stream}
       stream.getAudioTracks()[0].onended=()=>{if(on)status('Das Mikrofon wurde unterbrochen. Stopp und starte neu.')};
       if(free&&VOC[from]){flushT=setInterval(()=>{if(txt&&(pos-tAt>7||txt.trim().split(/\s+/).length>24))flushTxt()},500);
         live=liveText(from,t=>{if(!txt)tAt=segAt;txt+=' '+t},t=>{if(on&&!fails)status(t.slice(-90))},h=>{live=null;buf=h;len=h.reduce((a,c)=>a+c.length,0)/R;loud=len;at0=Math.max(0,pos-len)})}
       navigator.storage?.persist?.().catch(()=>{});
       if(window.MediaRecorder){try{const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-        rec=new MediaRecorder(stream,{mimeType:type,audioBitsPerSecond:32000});K.mime=rec.mimeType||type;
+        rec=new MediaRecorder(out,{mimeType:type,audioBitsPerSecond:32000});K.mime=rec.mimeType||type;
         rec.ondataavailable=async e=>{if(e.data.size){const i=n++;try{await local.addAudio(id,i,await e.data.arrayBuffer())}catch{}}};rec.start(10000)}catch{rec=null}}
     },
     resume(){ctx?.resume?.().catch(()=>{})},
