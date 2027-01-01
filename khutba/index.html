@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Khutba Live</title>
-<meta name="claude:search" content="Live Übersetzer für die Freitagspredigt (Khutba, Jumu'a). Man wählt Arabisch, Bosnisch oder Albanisch, drückt Start und liest laufend die deutsche oder italienische Übersetzung. Nach dem Stoppen wird sie als Khutba 1, Khutba 2 usw. gespeichert und lässt sich umbenennen. Aussehen wie Iznik Fliesen mit einem blauen Gebetsbogen und rotem Startknopf.">
+<meta name="claude:search" content="Live Übersetzer für die Freitagspredigt (Khutba, Jumu'a), Oberfläche auf Deutsch, Italienisch und Englisch. Man wählt Arabisch, Bosnisch oder Albanisch, drückt Start und liest laufend die deutsche, italienische oder englische Übersetzung. Nach dem Stoppen wird sie als Khutba 1, Khutba 2 usw. gespeichert und lässt sich umbenennen. Aussehen wie Iznik Fliesen mit einem blauen Gebetsbogen und rotem Startknopf.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
@@ -37,7 +37,9 @@ button{cursor:pointer;min-height:44px;border:0;background:none;border-radius:10p
 .hero{background:var(--tile);position:relative;overflow:hidden;color:#fff}
 .hero>svg.pat{position:absolute;inset:0;width:100%;height:100%;opacity:.26}
 .top{position:relative;display:flex;align-items:center;justify-content:space-between;min-height:64px;padding-top:10px}
-.top h1{font-size:32px}
+.top h1{font-size:30px}
+.ctl{display:flex;align-items:center;gap:6px}.ctl button{display:grid;place-items:center;min-width:44px;padding:8px;background:#00000038}
+#ui{min-height:44px;border:0;border-radius:10px;background:#00000038;color:#fff;padding:8px 10px;font-size:16px}#ui option{color:#101d40;background:#fff}
 .niche{position:relative;max-width:430px;margin:0 auto;padding:0 14px}
 .niche>svg{display:block;width:100%;height:84px}
 .in{background:var(--arch);padding:0 22px 26px;text-align:center}
@@ -55,7 +57,7 @@ legend{padding:0;margin:0 auto 6px;font-size:15px;color:#d5e0ff}
 </style>
 <div class="hero">
   <svg class="pat" aria-hidden="true"><defs><pattern id="st" width="56" height="56" patternUnits="userSpaceOnUse"><g fill="none" stroke="#fff" stroke-width="2"><rect x="14" y="14" width="28" height="28"/><rect x="14" y="14" width="28" height="28" transform="rotate(45 28 28)"/><path d="M28 0v8M28 48v8M0 28h8M48 28h8"/></g></pattern></defs><rect width="100%" height="100%" fill="url(#st)"/></svg>
-  <div class="wrap top"><h1>Khutba Live</h1><button id="openSet" hidden>Einstellungen</button></div>
+  <div class="wrap top"><h1>Khutba Live</h1><span class="ctl"><select id="ui" aria-label="Sprache, lingua, language"><option value="de">Deutsch</option><option value="it">Italiano</option><option value="en">English</option></select><button id="openSet" aria-label="Einstellungen" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></span></div>
   <div class="niche">
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40C0 22 30 16 50 0C70 16 100 22 100 40Z" fill="var(--arch)"/></svg>
     <div class="in">
@@ -163,15 +165,292 @@ dialog a{color:var(--pick)}dialog p{margin:6px 0;font-size:16px}
 <script>
 {
 const $=i=>document.getElementById(i), inClaude=!!(window.claude&&window.claude.use);
-const LANG={ar:'Arabisch',bs:'Bosnisch',sq:'Albanisch'}, TO={de:'Deutsch',it:'Italienisch'};
+const LANG={ar:'Arabisch',bs:'Bosnisch',sq:'Albanisch'}, TO={de:'Deutsch',it:'Italienisch',en:'Englisch'};
+/* Texte der App: deutsch -> [italienisch, englisch] */
+const TEXT={
+"Einstellungen": [
+"Impostazioni",
+"Settings"
+],
+"Der Imam spricht": [
+"L'imam parla",
+"The imam speaks"
+],
+"Ich lese auf": [
+"Io leggo in",
+"I read in"
+],
+"Start": [
+"Avvia",
+"Start"
+],
+"Gespeichert": [
+"Salvate",
+"Saved"
+],
+"Noch nichts da. Nach dem Stoppen landet deine Khutba hier. Unten siehst du an einem Beispiel, wie das aussieht.": [
+"Ancora niente. Quando fermi, la tua khutba appare qui. Sotto vedi un esempio.",
+"Nothing here yet. When you stop, your khutba appears here. Below is an example of how it looks."
+],
+"Arabisch": [
+"Arabo",
+"Arabic"
+],
+"Bosnisch": [
+"Bosniaco",
+"Bosnian"
+],
+"Albanisch": [
+"Albanese",
+"Albanian"
+],
+"Deutsch": [
+"Tedesco",
+"German"
+],
+"Italienisch": [
+"Italiano",
+"Italian"
+],
+"Englisch": [
+"Inglese",
+"English"
+],
+"Original": [
+"Originale",
+"Original"
+],
+"Schrift kleiner": [
+"Testo più piccolo",
+"Smaller text"
+],
+"Schrift grösser": [
+"Testo più grande",
+"Larger text"
+],
+"Stoppen und speichern": [
+"Ferma e salva",
+"Stop and save"
+],
+"Kopieren": [
+"Copia",
+"Copy"
+],
+"Nach unten": [
+"Vai in fondo",
+"Jump to latest"
+],
+"Zurück": [
+"Indietro",
+"Back"
+],
+"Name (zum Ändern antippen)": [
+"Nome (tocca per cambiarlo)",
+"Name (tap to change)"
+],
+"Übersetzung kopieren": [
+"Copia traduzione",
+"Copy translation"
+],
+"Mit Original kopieren": [
+"Copia con originale",
+"Copy with original"
+],
+"Löschen": [
+"Elimina",
+"Delete"
+],
+"Wirklich löschen?": [
+"Eliminare davvero?",
+"Really delete?"
+],
+"Kopiert": [
+"Copiato",
+"Copied"
+],
+"Ging nicht": [
+"Non riuscito",
+"Failed"
+],
+"Noch kein Text": [
+"Ancora nessun testo",
+"No text yet"
+],
+"Beispiel": [
+"Esempio",
+"Example"
+],
+"Eröffnung einer Khutba": [
+"Apertura di una khutba",
+"Opening of a khutba"
+],
+"Hier wurde keine Sprache erkannt.": [
+"Qui non è stata riconosciuta nessuna voce.",
+"No speech was recognised here."
+],
+"Einmal einrichten": [
+"Configura una volta",
+"Set up once"
+],
+"Die Übersetzung macht Google Gemini. Hol dir einen Schlüssel auf": [
+"La traduzione la fa Google Gemini. Prendi una chiave su",
+"Google Gemini does the translating. Get a key at"
+],
+"und füg ihn hier ein. Er bleibt nur auf diesem Gerät.": [
+"e incollala qui. Resta solo su questo dispositivo.",
+"and paste it here. It stays on this device only."
+],
+"Gemini Schlüssel": [
+"Chiave Gemini",
+"Gemini key"
+],
+"Betrieb": [
+"Modalità",
+"Mode"
+],
+"Gratis (empfohlen)": [
+"Gratis (consigliato)",
+"Free (recommended)"
+],
+"Mit Guthaben bei Google": [
+"Con credito Google",
+"With Google credit"
+],
+"Der Ton wird zum Übersetzen an Google geschickt. Die fertigen Aufnahmen liegen nur auf diesem Gerät.": [
+"L'audio viene inviato a Google per la traduzione. Le registrazioni restano solo su questo dispositivo.",
+"The audio is sent to Google for translation. Finished recordings stay on this device only."
+],
+"Speichern": [
+"Salva",
+"Save"
+],
+"hört zu …": [
+"in ascolto …",
+"listening …"
+],
+"übersetzt …": [
+"traduce …",
+"translating …"
+],
+"letzte Sätze …": [
+"ultime frasi …",
+"last sentences …"
+],
+"Speichern klappt gerade nicht. Kopier den Text zur Sicherheit.": [
+"Il salvataggio non funziona. Copia il testo per sicurezza.",
+"Saving is not working right now. Copy the text to be safe."
+],
+"[… diese Stelle konnte nicht übersetzt werden]": [
+"[… questo passaggio non è stato tradotto]",
+"[… this passage could not be translated]"
+],
+"[… noch nicht übersetzt]": [
+"[… non ancora tradotto]",
+"[… not translated yet]"
+],
+"Google bremst gerade. Es wird weiter mitgeschrieben und gleich nachgeholt …": [
+"Google sta rallentando. La trascrizione continua e la traduzione recupera tra poco …",
+"Google is slowing us down. Transcription continues and the translation will catch up …"
+],
+"Verbindung hakt, ich versuche es weiter …": [
+"Connessione debole, continuo a provare …",
+"Connection is unstable, still trying …"
+],
+"Die letzte Khutba wird noch fertig übersetzt. Einen Moment.": [
+"L'ultima khutba è ancora in traduzione. Un momento.",
+"The last khutba is still being translated. One moment."
+],
+"Gespeichert. Der Rest wird noch übersetzt, lass die Seite offen.": [
+"Salvata. Il resto è ancora in traduzione, lascia aperta la pagina.",
+"Saved. The rest is still being translated, keep this page open."
+],
+"Ein Teil konnte nicht übersetzt werden, weil das Internet fehlte oder das Tageslimit erreicht ist.": [
+"Una parte non è stata tradotta: mancava internet oppure il limite giornaliero è raggiunto.",
+"Part of it could not be translated because there was no internet or the daily limit was reached."
+],
+"Ich habe keine Sprache erkannt. Leg das Handy näher an den Lautsprecher.": [
+"Non ho riconosciuto nessuna voce. Metti il telefono più vicino all'altoparlante.",
+"I did not recognise any speech. Put the phone closer to the loudspeaker."
+],
+"Ich höre fast nichts. Leg das Handy näher zum Lautsprecher und deck das Mikrofon unten nicht ab.": [
+"Non sento quasi niente. Avvicina il telefono all'altoparlante e non coprire il microfono in basso.",
+"I can hardly hear anything. Move the phone closer to the loudspeaker and do not cover the microphone at the bottom."
+],
+"Das Mikrofon geht nur über eine https Adresse.": [
+"Il microfono funziona solo con un indirizzo https.",
+"The microphone only works on an https address."
+],
+"Ich finde kein Mikrofon.": [
+"Non trovo nessun microfono.",
+"I cannot find a microphone."
+],
+"Bitte erlaube das Mikrofon in den Browser Einstellungen und drück nochmal Start.": [
+"Consenti il microfono nelle impostazioni del browser e premi di nuovo Avvia.",
+"Please allow the microphone in your browser settings and press Start again."
+],
+"Das Mikrofon wurde unterbrochen. Stopp und starte neu.": [
+"Il microfono si è interrotto. Ferma e riavvia.",
+"The microphone was interrupted. Stop and start again."
+],
+"Der Gemini Schlüssel stimmt nicht. Prüf ihn in den Einstellungen.": [
+"La chiave Gemini non è corretta. Controllala nelle impostazioni.",
+"The Gemini key is not correct. Check it in the settings."
+],
+"Der Name konnte nicht gespeichert werden.": [
+"Non è stato possibile salvare il nome.",
+"The name could not be saved."
+],
+"Löschen ging gerade nicht.": [
+"Eliminazione non riuscita.",
+"Deleting did not work."
+],
+"Ich prüfe den Schlüssel …": [
+"Controllo la chiave …",
+"Checking the key …"
+],
+"Der Schlüssel funktioniert. Drück Start.": [
+"La chiave funziona. Premi Avvia.",
+"The key works. Press Start."
+],
+"Google nimmt diesen Schlüssel nicht an. Kopier ihn nochmal ganz genau.": [
+"Google non accetta questa chiave. Copiala di nuovo con attenzione.",
+"Google does not accept this key. Copy it again carefully."
+],
+"Gespeichert. Prüfen konnte ich ihn nicht, weil gerade das Internet fehlt.": [
+"Salvata. Non ho potuto controllarla perché manca internet.",
+"Saved. I could not check it because there is no internet right now."
+],
+"Alles Lob gebührt Allah. Wir loben Ihn, wir bitten Ihn um Hilfe und wir bitten Ihn um Vergebung.": [
+"Ogni lode spetta ad Allah. Lo lodiamo, chiediamo il Suo aiuto e chiediamo il Suo perdono.",
+"All praise belongs to Allah. We praise Him, we seek His help and we ask His forgiveness."
+],
+"Wir suchen Zuflucht bei Allah vor dem Übel in uns selbst und vor unseren schlechten Taten.": [
+"Cerchiamo rifugio presso Allah dal male che è in noi e dalle nostre cattive azioni.",
+"We seek refuge in Allah from the evil within ourselves and from our bad deeds."
+],
+"Wen Allah rechtleitet, den kann niemand in die Irre führen. Und wen Er irregehen lässt, den kann niemand rechtleiten.": [
+"Chi è guidato da Allah, nessuno può sviarlo. E chi Egli lascia sviare, nessuno può guidarlo.",
+"Whoever Allah guides, no one can lead astray. And whoever He lets go astray, no one can guide."
+],
+"Ich rate euch und mir selbst zur Taqwa (Gottesfurcht).": [
+"Raccomando a voi e a me stesso la Taqwa (timore di Allah).",
+"I advise you and myself to have Taqwa (mindfulness of Allah)."
+]
+};
 const ls={get(k,d){try{return localStorage.getItem('kh_'+k)??d}catch{return d}},set(k,v){try{localStorage.setItem('kh_'+k,v)}catch{}}};
+const nav=(navigator.language||'de').slice(0,2),UI=ls.get('ui',['de','it'].includes(nav)?nav:'en'),tr=x=>UI==='de'?x:TEXT[x]?.[UI==='it'?0:1]??x;
+const LOC={de:'de-CH',it:'it-CH',en:'en-GB'}[UI];
+document.documentElement.lang=UI;
+if(UI!=='de'){const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const k=n.data.trim();if(k&&TEXT[k]&&!n.parentElement.closest('script,style,#ui'))n.data=n.data.replace(k,tr(k))}
+  document.querySelectorAll('[aria-label]').forEach(e=>e.setAttribute('aria-label',tr(e.getAttribute('aria-label'))))}
+$('ui').value=UI;$('ui').onchange=e=>{ls.set('ui',e.target.value);ls.set('to',e.target.value);location.reload()};
 const mmss=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=String(s%60).padStart(2,'0');return h?h+':'+String(m).padStart(2,'0')+':'+x:m+':'+x};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 
 /* ---------- Auswahl ---------- */
-const seg=(id,opts,def)=>{const cur=ls.get(id,def);$(id).innerHTML=Object.entries(opts).map(([k,v])=>`<label><input type="radio" id="${id}-${k}" name="${id}" value="${k}"${k===cur?' checked':''}><span>${v}</span></label>`).join('');$(id).onchange=e=>ls.set(id,e.target.value)};
-seg('from',LANG,'ar');seg('to',TO,'de');
+const seg=(id,opts,def)=>{const cur=ls.get(id,def);$(id).innerHTML=Object.entries(opts).map(([k,v])=>`<label><input type="radio" id="${id}-${k}" name="${id}" value="${k}"${k===cur?' checked':''}><span>${tr(v)}</span></label>`).join('');$(id).onchange=e=>ls.set(id,e.target.value)};
+seg('from',LANG,'ar');seg('to',TO,UI);
 const val=n=>document.querySelector(`input[name=${n}]:checked`).value;
 let fs=+ls.get('fs',24);
 const setFs=()=>document.body.style.setProperty('--fs',fs+'px');setFs();
@@ -179,7 +458,7 @@ const setOrig=on=>{document.body.classList.toggle('orig',on);document.querySelec
 setOrig(ls.get('orig','0')==='1');
 document.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{fs=Math.min(40,Math.max(16,fs+ +b.dataset.fs));ls.set('fs',fs);setFs()});
 document.querySelectorAll('.tgl').forEach(b=>b.onclick=()=>setOrig(!document.body.classList.contains('orig')));
-const say=t=>{$('msg').textContent=t||'';$('msg').hidden=!t};
+const say=t=>{$('msg').textContent=tr(t||'');$('msg').hidden=!t};
 
 /* ---------- Speicher: lokal (IndexedDB) oder im Claude Konto (db) ---------- */
 let idb;
@@ -203,16 +482,16 @@ const ready=(async()=>{
 /* ---------- Anweisung für die Übersetzung ---------- */
 const rules=(f,t)=>`Du bist Dolmetscher für islamische Freitagspredigten (Khutba). Der Imam spricht ${LANG[f]}${f==='ar'?' (Hocharabisch oder Dialekt)':', mit arabischen Einschüben wie Koranversen, Hadithen, Duas und festen Formeln'}. Übersetze ins ${TO[t]}e, flüssig und leicht verständlich.
 Regeln:
-1. Erkenne islamische Begriffe auch bei undeutlichem Ton richtig, z. B. Taqwa, Tawhid, Sunna, Sira, Hadith, Ayah, Sahaba, Salah, Zakat, Sawm, Hajj, Dua, Dhikr, Istighfar, Tawba, Iman, Ihsan, Akhira, Jannah, Jahannam, Qadr, Rizq, Sabr, Shukr, Fitna, Ummah, Bid'a, Shirk, Halal, Haram, Jumu'a. Lass solche Begriffe stehen und setze die kurze Bedeutung in Klammern dahinter, ausser sie wurde im bisherigen Text schon erklärt.
-2. "Allah" bleibt "Allah". Nach dem Propheten Muhammad steht ﷺ. Formeln wie "subhanahu wa ta'ala" oder "radiyallahu anhu" kurz sinngemäss übersetzen.
-3. Koranverse und Hadithe sinngemäss übersetzen und in „“ setzen. Sure und Vers nur nennen, wenn du ganz sicher bist.
+1. Erkenne islamische Begriffe auch bei undeutlichem Ton richtig, z. B. Taqwa, Tawhid, Sunna, Sira, Hadith, Ayah, Sahaba, Salah, Zakat, Sawm, Hajj, Dua, Dhikr, Istighfar, Tawba, Iman, Ihsan, Akhira, Jannah, Jahannam, Qadr, Rizq, Sabr, Shukr, Fitna, Ummah, Bid'a, Shirk, Halal, Haram, Jumu'a. Lass solche Begriffe stehen und setze die kurze Bedeutung in der Zielsprache in Klammern dahinter, ausser sie wurde im bisherigen Text schon erklärt.
+2. "Allah" bleibt "Allah". Nach dem Propheten Muhammad steht ﷺ. Die ganze Ausgabe ist auf ${TO[t]}. Formeln wie "subhanahu wa ta'ala" oder "radiyallahu anhu" kurz sinngemäss übersetzen.
+3. Koranverse und Hadithe sinngemäss übersetzen und in Anführungszeichen setzen. Sure und Vers nur nennen, wenn du ganz sicher bist.
 4. Nichts erfinden, nichts zusammenfassen, nichts kommentieren. Unverständliches als […] schreiben.
 5. Nur der neue Teil wird übersetzt, der bisherige Text dient dir nur als Zusammenhang. Halbe Sätze bleiben halbe Sätze.`;
 const context=()=>K.segs.slice(-4).map(s=>s.o+'\n=> '+s.t).join('\n').slice(-1800)||'(Anfang der Predigt)';
 
 /* ---------- Ablauf ---------- */
 let K=null,on=false,t0=0,tick,queue=[],busy=false,engine=null,lock=null,saveT=0,fails=0;
-const status=t=>$('state').textContent=t;$('state').dir='auto';
+const status=t=>$('state').textContent=tr(t);$('state').dir='auto';
 const segView=(s,times)=>{const d=el('div','s');if(times){const b=el('button','tm',mmss(s.at));b.onclick=()=>{const a=$('snd');if(!a.hidden){a.currentTime=s.at;a.play().catch(()=>{})}};d.append(b)}
   d.append(el('p','',s.t));if(s.o){const o=el('p','o',s.o);o.dir='auto';if(/[\u0600-\u06ff]/.test(s.o))o.classList.add('ar');d.append(o)}return d};
 let stick=true;
@@ -233,7 +512,7 @@ async function pump(){
     }catch(e){
       if(e.fatal){status(e.message);queue=[];if(on)stop();say(e.message);break}
       if(e.message==='retry'){queue.unshift(batch);continue}
-      if(e.bad&&(batch.bad=(batch.bad||0)+1)>2){const s={at:batch.at,o:batch.text||'',t:'[… diese Stelle konnte nicht übersetzt werden]'};k.segs.push(s);$('out').append(segView(s));if(stick)bottom();continue}
+      if(e.bad&&(batch.bad=(batch.bad||0)+1)>2){const s={at:batch.at,o:batch.text||'',t:tr('[… diese Stelle konnte nicht übersetzt werden]')};k.segs.push(s);$('out').append(segView(s));if(stick)bottom();continue}
       fails++;queue.unshift(batch);status(e.message==='limit'?'Google bremst gerade. Es wird weiter mitgeschrieben und gleich nachgeholt …':'Verbindung hakt, ich versuche es weiter …');
       if(!on&&fails>6)break;
       await wait(Math.min(15000,700*2**Math.min(fails,5)))}
@@ -254,7 +533,7 @@ async function start(){
   try{await engine.start(id)}catch(e){K=null;engine.stop?.();go.disabled=false;say(e.message);return}
   go.disabled=false;
   on=true;t0=Date.now();stick=true;$('out').replaceChildren();$('down').hidden=true;
-  $('pair').textContent=LANG[from]+' → '+TO[to];$('time').textContent='0:00';$('live').hidden=false;status('hört zu …');
+  $('pair').textContent=tr(LANG[from])+' → '+tr(TO[to]);$('time').textContent='0:00';$('live').hidden=false;status('hört zu …');
   tick=setInterval(()=>$('time').textContent=mmss((Date.now()-t0)/1000),500);
   wake();
   const all=await store.all().catch(()=>[]);
@@ -266,8 +545,8 @@ async function stop(){
   const k=K;await save(true);
   for(let i=0;i<50&&(busy||queue.length);i++)await wait(300);
   await save(true);$('stop').disabled=false;$('live').hidden=true;await list();if(k.segs.length)open1(k);
-  if(busy||queue.length){say('„'+k.name+'“ ist gespeichert. Der Rest wird noch übersetzt, lass die Seite offen.');
-    (async()=>{while(busy)await wait(500);await save(true);await list();const offen=queue.filter(q=>q.text).map(q=>({at:q.at,o:q.text,t:'[… noch nicht übersetzt]'}));if(offen.length){k.segs.push(...offen);await save(true)}say(queue.length?'Ein Teil von „'+k.name+'“ konnte nicht übersetzt werden, weil das Internet fehlte oder das Tageslimit erreicht ist.':'');queue=[]})()}
+  if(busy||queue.length){say('Gespeichert. Der Rest wird noch übersetzt, lass die Seite offen.');
+    (async()=>{while(busy)await wait(500);await save(true);await list();const offen=queue.filter(q=>q.text).map(q=>({at:q.at,o:q.text,t:tr('[… noch nicht übersetzt]')}));if(offen.length){k.segs.push(...offen);await save(true)}say(queue.length?'Ein Teil konnte nicht übersetzt werden, weil das Internet fehlte oder das Tageslimit erreicht ist.':'');queue=[]})()}
   else if(!k.segs.length)say('Ich habe keine Sprache erkannt. Leg das Handy näher an den Lautsprecher.');
 }
 const wake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch{}};
@@ -422,39 +701,40 @@ function speechEngine(from){
 }
 
 /* ---------- Liste und Detail ---------- */
-const demo={id:'demo',name:'Beispiel',from:'ar',to:'de',date:0,dur:31,segs:[
+const demo={id:'demo',name:tr('Beispiel'),from:'ar',to:UI,date:0,dur:31,segs:[
  {at:0,o:'إن الحمد لله نحمده ونستعينه ونستغفره',t:'Alles Lob gebührt Allah. Wir loben Ihn, wir bitten Ihn um Hilfe und wir bitten Ihn um Vergebung.'},
  {at:9,o:'ونعوذ بالله من شرور أنفسنا ومن سيئات أعمالنا',t:'Wir suchen Zuflucht bei Allah vor dem Übel in uns selbst und vor unseren schlechten Taten.'},
  {at:18,o:'من يهده الله فلا مضل له ومن يضلل فلا هادي له',t:'Wen Allah rechtleitet, den kann niemand in die Irre führen. Und wen Er irregehen lässt, den kann niemand rechtleiten.'},
  {at:26,o:'أوصيكم ونفسي بتقوى الله',t:'Ich rate euch und mir selbst zur Taqwa (Gottesfurcht).'}]};
+demo.segs.forEach(s=>s.t=tr(s.t));
 let cur=null,url='';
-const day=d=>d?new Date(d).toLocaleDateString('de-CH',{weekday:'short',day:'numeric',month:'long',year:'numeric'}):'Eröffnung einer Khutba';
-const meta=k=>[day(k.date),LANG[k.from]+' → '+TO[k.to],mmss(k.dur)].join(' · ');
+const day=d=>d?new Date(d).toLocaleDateString(LOC,{weekday:'short',day:'numeric',month:'long',year:'numeric'}):tr('Eröffnung einer Khutba');
+const meta=k=>[day(k.date),tr(LANG[k.from])+' → '+tr(TO[k.to]),mmss(k.dur)].join(' · ');
 async function list(){
   let a;try{a=(await store.all()).sort((x,y)=>y.date-x.date)}catch{a=[]}
   if(on&&K)a=a.filter(k=>k.id!==K.id);
   $('empty').hidden=!!a.length;
-  $('list').replaceChildren(...(a.length?a:[demo]).map(k=>{const b=el('button','row');b.append(el('b','',k.name||'Khutba'),el('small','',meta(k)));b.onclick=()=>open1(k);const d=el('div','item'),c=el('button','btn','Kopieren');c.onclick=()=>copyTo(c,K&&K.id===k.id?K:k);d.append(b,c);return d}));
+  $('list').replaceChildren(...(a.length?a:[demo]).map(k=>{const b=el('button','row');b.append(el('b','',k.name||'Khutba'),el('small','',meta(k)));b.onclick=()=>open1(k);const d=el('div','item'),c=el('button','btn',tr('Kopieren'));c.onclick=()=>copyTo(c,K&&K.id===k.id?K:k);d.append(b,c);return d}));
 }
 async function open1(k){
-  if(K&&K.id===k.id)k=K;cur=k;$('name').value=k.name;$('name').disabled=$('del').hidden=k===demo;$('meta').textContent=meta(k);$('del').className='btn';$('del').textContent='Löschen';
-  $('text').replaceChildren(...(k.segs.length?k.segs.map(s=>segView(s,1)):[el('p','note','Hier wurde keine Sprache erkannt.')]));
+  if(K&&K.id===k.id)k=K;cur=k;$('name').value=k.name;$('name').disabled=$('del').hidden=k===demo;$('meta').textContent=meta(k);$('del').className='btn';$('del').textContent=tr('Löschen');
+  $('text').replaceChildren(...(k.segs.length?k.segs.map(s=>segView(s,1)):[el('p','note',tr('Hier wurde keine Sprache erkannt.'))]));
   const a=$('snd');a.hidden=true;a.removeAttribute('src');URL.revokeObjectURL(url);$('one').hidden=false;$('one').scrollTop=0;
   if(k.mime){const p=await local.audio(k.id).catch(()=>[]);if(p.length&&cur===k){url=URL.createObjectURL(new Blob(p,{type:k.mime}));a.src=url;a.hidden=false}}
 }
 const rename=async()=>{const v=$('name').value.trim();if(!cur||cur===demo)return;if(!v){$('name').value=cur.name;return}if(v===cur.name)return;cur.name=v;if(K&&K.id===cur.id)K.name=v;
-  try{await store.put(JSON.parse(JSON.stringify(cur)))}catch{$('meta').textContent='Der Name konnte nicht gespeichert werden.'}list()};
+  try{await store.put(JSON.parse(JSON.stringify(cur)))}catch{$('meta').textContent=tr('Der Name konnte nicht gespeichert werden.')}list()};
 $('name').onchange=rename;$('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('back').onclick=async()=>{await rename();$('snd').pause();$('one').hidden=true;cur=null};
 const textOf=(k,o)=>k.name+'\n'+meta(k)+'\n\n'+k.segs.map(s=>(o&&s.o?s.o+'\n':'')+s.t).join('\n\n');
 const copyTo=async(btn,k,o)=>{const old=btn.dataset.t||=btn.textContent;let ok=false;
-  if(!k||!k.segs.length){btn.textContent='Noch kein Text'}else{const t=textOf(k,o);
+  if(!k||!k.segs.length){btn.textContent=tr('Noch kein Text')}else{const t=textOf(k,o);
     try{await navigator.clipboard.writeText(t);ok=true}catch{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;opacity:0';(btn.closest('section,main')||document.body).append(a);a.select();a.setSelectionRange(0,t.length);try{ok=document.execCommand('copy')}catch{}a.remove()}
-    btn.textContent=ok?'Kopiert':'Ging nicht'}
+    btn.textContent=tr(ok?'Kopiert':'Ging nicht')}
   setTimeout(()=>btn.textContent=old,1800)};
 $('copy').onclick=e=>copyTo(e.currentTarget,cur);$('copyO').onclick=e=>copyTo(e.currentTarget,cur,true);$('copyL').onclick=e=>copyTo(e.currentTarget,K&&{...K,dur:(Date.now()-t0)/1000});
-$('del').onclick=async()=>{const d=$('del');if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent='Wirklich löschen?';setTimeout(()=>{d.className='btn';d.textContent='Löschen'},4000);return}
-  try{await store.del(cur.id);$('snd').pause();$('one').hidden=true;list()}catch{$('meta').textContent='Löschen ging gerade nicht.'}};
+$('del').onclick=async()=>{const d=$('del');if(!d.classList.contains('sure')){d.classList.add('sure');d.textContent=tr('Wirklich löschen?');setTimeout(()=>{d.className='btn';d.textContent=tr('Löschen')},4000);return}
+  try{await store.del(cur.id);$('snd').pause();$('one').hidden=true;list()}catch{$('meta').textContent=tr('Löschen ging gerade nicht.')}};
 
 /* ---------- Einstellungen (nur eigene Webseite) ---------- */
 $('openSet').hidden=inClaude;
